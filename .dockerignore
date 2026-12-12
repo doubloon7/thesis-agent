@@ -10,3 +10,4 @@
 **/.DS_Store
 *.pptx
 jenkins/
+secret.txt

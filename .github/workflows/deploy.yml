@@ -1,0 +1,94 @@
+
+name: Deploy Thesis Agent to AWS EC2
+
+on:
+  workflow_dispatch:
+
+# 첫 수동 배포에 성공한 뒤 자동 배포하려면
+# 위 on 설정에 다음을 추가하세요.
+# push:
+#   branches:
+#     - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thesis-agent-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Ubuntu
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 30
+
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_KEY_PATH: ${{ secrets.EC2_KEY_PATH }}
+      EC2_USER: ubuntu
+
+    steps:
+      - name: Check deployment settings
+        shell: powershell
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:EC2_HOST)) {
+            throw "EC2_HOST secret is missing."
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:EC2_KEY_PATH)) {
+            throw "EC2_KEY_PATH secret is missing."
+          }
+
+          if (-not (Test-Path -LiteralPath $env:EC2_KEY_PATH)) {
+            throw "EC2 private key file was not found."
+          }
+
+          Write-Host "Deployment settings OK"
+
+      - name: Deploy application over SSH
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $remoteScript = @'
+          set -euo pipefail
+
+          echo "===== AWS Deployment Started ====="
+
+          cd /home/ubuntu/thesis-agent
+
+          echo "===== Updating GitHub Code ====="
+          git pull --ff-only origin main
+
+          echo "===== Checking Environment ====="
+          if [ ! -f .env ]; then
+            echo "ERROR: .env file is missing."
+            exit 1
+          fi
+
+          echo "===== Checking Docker Compose ====="
+          docker compose config --quiet
+
+          echo "===== Building and Starting Containers ====="
+          docker compose up -d --build
+
+          echo "===== Container Status ====="
+          docker compose ps
+
+          echo "===== Deployment Commands Completed ====="
+          '@
+
+          $remoteScript | & ssh `
+            -o BatchMode=yes `
+            -o StrictHostKeyChecking=yes `
+            -o ConnectTimeout=15 `
+            -i $env:EC2_KEY_PATH `
+            "$($env:EC2_USER)@$($env:EC2_HOST)" `
+            "bash -se"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "AWS deployment failed. SSH exit code: $LASTEXITCODE"
+          }
+
+          Write-Host "Deployment commands completed successfully."

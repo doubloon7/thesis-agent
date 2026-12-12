@@ -10,3 +10,4 @@ backend/storage/*
 .DS_Store
 .idea/
 actions-runner/
+secret.txt

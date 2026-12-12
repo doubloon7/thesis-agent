@@ -1,0 +1,17 @@
+
+name: Test Windows Runner
+
+on:
+  workflow_dispatch:
+
+jobs:
+  runner-test:
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - name: Check runner
+        shell: powershell
+        run: |
+          Write-Host "GitHub Actions Runner OK"
+          hostname
+          git --version
